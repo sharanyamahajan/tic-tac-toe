@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Tic-Tac-Toe — All Layouts + Procedural Audio</title>
+<style>
+  /* ---------- Base / Theme ---------- */
+  :root{
+    --bg-dark: #071a1a;
+    --panel: #052e2e;
+    --accent: #ffd166;
+    --muted: #bfeff0;
+    --glass: rgba(255,255,255,0.03);
+    --card-radius: 12px;
+    --shadow: 0 12px 36px rgba(0,0,0,0.6);
+  }
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg-dark),#022a36);font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;color:var(--muted);-webkit-font-smoothing:antialiased;}
+  .app{max-width:1200px;margin:18px auto;padding:16px;box-sizing:border-box;}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+  .title{display:flex;align-items:center;gap:12px}
+  h1{margin:0;color:var(--accent);font-size:20px;letter-spacing:0.6px}
+  .subtitle{font-size:13px;color:rgba(255,255,255,0.7)}
+  /* Layout containers used by responsive rules */
+  .main{display:flex;gap:18px;align-items:flex-start}
+  /* Default layout (desktop wide - layout B) */
+  .left { flex: 1 1 640px; }
+  .right { width:360px; flex:0 0 360px; }
+  /* Card style */
+  .card{background:linear-gradient(180deg,var(--panel),#042f3f);border-radius:var(--card-radius);padding:12px;box-shadow:var(--shadow);border:1px solid rgba(255,255,255,0.03)}
+  /* Canvas container */
+  .canvasWrap{display:flex;align-items:center;justify-content:center;padding:12px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.02));}
+  canvas{display:block;border-radius:8px;width:100%;height:auto;max-width:640px; touch-action:none;}
+  /* Controls */
+  .controls{display:flex;flex-direction:column;gap:8px}
+  .controls-row{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#0b3940;color:var(--muted);border:1px solid rgba(255,255,255,0.04);padding:8px 10px;border-radius:8px;cursor:pointer}
+  button:active{transform:translateY(1px)}
+  .small{font-size:13px;color:rgba(255,255,255,0.85)}
+  .muted{color:rgba(255,255,255,0.62);font-size:13px}
+  input[type=range]{width:120px}
+  .thumb{width:120px;height:72px;border-radius:8px;object-fit:cover;border:1px solid rgba(255,255,255,0.04)}
+  .status{padding:10px;border-radius:8px;background:rgba(255,255,255,0.02);font-weight:700;text-align:center}
+  .panel-row{display:flex;gap:10px;align-items:center}
+  .footer{margin-top:12px;font-size:12px;color:rgba(255,255,255,0.5)}
+  /* Mobile layout C: canvas large, big buttons */
+  @media (max-width:720px){
+    .main{flex-direction:column}
+    .right{width:100%}
+    .left{width:100%}
+    canvas{max-width:94vw;height:auto}
+    .controls-row{justify-content:center}
+    button{padding:12px 14px;border-radius:10px}
+  }
+  /* Tablet layout A: centered small canvas */
+  @media (min-width:721px) and (max-width:1024px){
+    .main{flex-direction:column;align-items:center}
+    canvas{max-width:560px}
+  }
+  /* Layout D: large desktop > 1440, replicate React look with centered panel */
+  @media (min-width:1440px){
+    .app{max-width:1400px}
+    .left{flex:1 1 720px}
+    .right{width:420px}
+    canvas{max-width:640px}
+  }
+  /* Utility */
+  .kbd{background:rgba(255,255,255,0.03);padding:4px 6px;border-radius:6px;font-weight:700}
+  .center{display:flex;align-items:center;justify-content:center}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="title">
+      <h1>Tic-Tac-Toe — All Layouts & Procedural Audio</h1>
+      <div class="subtitle">Responsive A/B/C/D layouts • 5 music styles + "ALL" cycle • voice & SFX</div>
+    </div>
+    <div class="panel-row">
+      <img src="/mnt/data/4081b7aa-cfab-4518-a2f-94745234ffe4.png" alt="uploaded thumb" class="thumb" />
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- Left (Canvas) -->
+    <div class="left">
+      <div class="card canvasWrap" id="canvasCard">
+        <canvas id="gameCanvas" width="400" height="400" aria-label="Tic Tac Toe canvas"></canvas>
+      </div>
+    </div>
+
+    <!-- Right (Controls) -->
+    <aside class="right">
+      <div class="card controls">
+        <div class="status" id="statusText">YOUR TURN</div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+          <div class="small">Player: <span class="kbd">X</span> • Computer: <span class="kbd">O</span></div>
+          <div class="muted">AI: Minimax</div>
+        </div>
+
+        <div style="margin-top:10px" class="controls-row">
+          <button id="restartBtn">Restart</button>
+          <button id="undoBtn">Undo</button>
+          <button id="playAgainBtn" style="display:none">Play Again</button>
+        </div>
+
+        <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:10px 0" />
+
+        <div class="small" style="margin-bottom:6px">Audio</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button id="toggleMusicBtn">Start Music</button>
+          <button id="muteBtn">Mute</button>
+          <label class="small" style="margin-left:6px">Volume</label>
+          <input id="volumeRange" type="range" min="0" max="1" step="0.01" value="0.85" />
+        </div>
+
+        <div style="margin-top:10px" class="small">Music Style</div>
+        <select id="musicStyle" style="padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);color:var(--muted);border:1px solid rgba(255,255,255,0.03)">
+          <option value="1">Calm Ambient Pad</option>
+          <option value="2">Retro Arcade Beeps</option>
+          <option value="3">Soft Piano Tones</option>
+          <option value="4">Underwater Bubbly Ambience</option>
+          <option value="5">Futuristic Synthwave Pad</option>
+          <option value="all">ALL (Cycle)</option>
+        </select>
+
+        <div style="margin-top:10px" class="small">Voice</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="voiceToggle">Voice: On</button>
+          <button id="testVoiceBtn">Test Voice</button>
+        </div>
+
+        <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:10px 0" />
+
+        <div class="small">Controls</div>
+        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+          <div class="muted">Click canvas to place</div>
+          <div class="muted">Space = Toggle pick/place</div>
+          <div class="muted">Z = Undo</div>
+          <div class="muted">R = Restart</div>
+        </div>
+
+        <div class="footer">Tip: Click canvas once to allow audio (browser gesture). If you don't hear audio, press "Start Music".</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+/*
+  Single-file Tic-Tac-Toe with:
+   - Minimax AI
+   - Canvas rendering
+   - 5 procedural music styles + cycle ("ALL")
+   - SpeechSynthesis voice announcements
+   - Responsive layout behavior (A/B/C/D)
+   - SFX (clicks / tones)
+   - Thumbnail included via local path
+*/
+
+/* ---------- Constants & State ---------- */
+const CANVAS_SIZE = 400;
+const HUMAN = 'X';
+const AI = 'O';
+const WIN_LINES = [
+  [0,1,2],[3,4,5],[6,7,8],
+  [0,3,6],[1,4,7],[2,5,8],
+  [0,4,8],[2,4,6]
+];
+
+let board = Array(9).fill(null);
+let xIsNext = true; // human X starts
+let thinking = false;
+let winningLine = null;
+let undoStack = [];
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const statusText = document.getElementById('statusText');
+
+/* ---------- Audio Engine (WebAudio procedural) ---------- */
+let audioEngine = null;
+let audioReady = false;
+let musicPlaying = false;
+let audioMuted = false;
+let masterGain = 0.85;
+let currentStyle = '1';
+let cycleAll = false;
+let cycleTimer = null;
+
+/* Create the engine on demand */
+function createAudioEngine() {
+  if (audioEngine) return audioEngine;
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  const ctxA = new AudioContext();
+
+  const master = ctxA.createGain();
+  master.gain.value = masterGain;
+  master.connect(ctxA.destination);
+
+  // SFX bus
+  const sfx = ctxA.createGain(); sfx.gain.value = 0.9; sfx.connect(master);
+
+  // Background controllers container
+  const bg = { nodes: [], running: false, style: '1' };
+
+  function resume() {
+    if (ctxA.state === 'suspended') return ctxA.resume();
+    return Promise.resolve();
+  }
+  function suspend(){ if (ctxA.state === 'running') return ctxA.suspend(); return Promise.resolve(); }
+
+  function setVolume(v){ master.gain.setValueAtTime(v, ctxA.currentTime); }
+
+  /* SFX helpers */
+  function playClick(vol=0.06, dur=0.05) {
+    const bufSize = Math.floor(ctxA.sampleRate * dur);
+    const buf = ctxA.createBuffer(1, bufSize, ctxA.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i=0;i<bufSize;i++){
+      data[i] = (Math.random()*2-1) * Math.exp(-4 * (i / bufSize));
+    }
+    const src = ctxA.createBufferSource();
+    src.buffer = buf;
+    const g = ctxA.createGain(); g.gain.value = vol;
+    src.connect(g); g.connect(sfx);
+    src.start();
+    // auto stop
+  }
+
+  function playTone(freq=600, dur=0.14, type='sine', vol=0.06) {
+    const o = ctxA.createOscillator();
+    const g = ctxA.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.value = 0.0001;
+    o.connect(g); g.connect(sfx);
+    const now = ctxA.currentTime;
+    g.gain.exponentialRampToValueAtTime(vol, now + 0.01);
+    o.start(now); g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o.stop(now + dur + 0.02);
+  }
+
+  /* Background styles */
+  function startBackground(style='1') {
+    stopBackground();
+    bg.style = style;
+    if (style === '1') startPad();
+    else if (style === '2') startRetro();
+    else if (style === '3') startPiano();
+    else if (style === '4') startBubbles();
+    else if (style === '5') startSynthwave();
+    bg.running = true;
+  }
+
+  function stopBackground() {
+    for (const n of bg.nodes){ try{ if (n.stop) n.stop(); }catch(e){} }
+    bg.nodes = []; bg.running = false;
+  }
+
+  /* Style 1: Calm Ambient Pad */
+  function startPad(){
+    const oscA = ctxA.createOscillator();
+    const oscB = ctxA.createOscillator();
+    const filter = ctxA.createBiquadFilter();
+    const gain = ctxA.createGain();
+    const lfo = ctxA.createOscillator();
+    const lfoGain = ctxA.createGain();
+
+    oscA.type = 'sine'; oscB.type = 'sine';
+    oscA.frequency.value = 110; oscB.frequency.value = 138;
+    filter.type = 'lowpass'; filter.frequency.value = 900; filter.Q.value = 0.7;
+    gain.gain.value = 0.0001;
+
+    // LFO
+    lfo.type = 'sine'; lfo.frequency.value = 0.12; lfoGain.gain.value = 260;
+    lfo.connect(lfoGain); lfoGain.connect(filter.frequency);
+
+    oscA.connect(filter); oscB.connect(filter);
+    filter.connect(gain); gain.connect(master);
+
+    const now = ctxA.currentTime;
+    oscA.start(now); oscB.start(now); lfo.start(now);
+    gain.gain.exponentialRampToValueAtTime(0.25, now + 0.8);
+
+    bg.nodes.push(oscA, oscB, lfo, gain, filter);
+  }
+
+  /* Style 2: Retro Arcade Beeps (arpeggiated synth) */
+  function startRetro(){
+    // create a periodic sequence of short pulses using oscillator + gain envelope
+    let seqIdx = 0;
+    const notes = [880, 660, 1320, 990];
+    const interval = 170;
+    const timer = setInterval(()=> {
+      const f = notes[seqIdx % notes.length];
+      playTone(f, 0.12, 'square', 0.08);
+      seqIdx++;
+    }, interval);
+    bg.nodes.push({ stop: ()=> clearInterval(timer) });
+  }
+
+  /* Style 3: Soft Piano-like tones (bell-ish) */
+  function startPiano(){
+    const chord = [220, 330, 440];
+    for (let i=0;i<chord.length;i++){
+      const o = ctxA.createOscillator();
+      const g = ctxA.createGain();
+      o.type = 'sine'; o.frequency.value = chord[i];
+      g.gain.value = 0.0001;
+      o.connect(g); g.connect(master);
+      const now = ctxA.currentTime;
+      o.start(now);
+      g.gain.exponentialRampToValueAtTime(0.12/(i+1), now+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now+2.6 + i*0.15);
+      bg.nodes.push(o);
+    }
+  }
+
+  /* Style 4: Underwater bubbly ambience (filtered noise bursts) */
+  function startBubbles(){
+    // spawn gentle bubble bursts periodically
+    const timer = setInterval(()=> {
+      const dur = 0.22;
+      const bufSize = Math.floor(ctxA.sampleRate * dur);
+      const buf = ctxA.createBuffer(1, bufSize, ctxA.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i=0;i<bufSize;i++){
+        data[i] = (Math.random()*2-1) * Math.exp(-3*(i/bufSize));
+      }
+      const src = ctxA.createBufferSource();
+      src.buffer = buf;
+      const filt = ctxA.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 1200;
+      const g = ctxA.createGain(); g.gain.value = 0.06 * Math.random();
+      src.connect(filt); filt.connect(g); g.connect(master);
+      src.start();
+    }, 380);
+    bg.nodes.push({ stop: ()=> clearInterval(timer) });
+  }
+
+  /* Style 5: Futuristic synthwave pad (detuned oscillators + chorus feel) */
+  function startSynthwave(){
+    const o1 = ctxA.createOscillator();
+    const o2 = ctxA.createOscillator();
+    const g = ctxA.createGain();
+    const delay = ctxA.createDelay();
+    const fb = ctxA.createGain();
+    o1.type='sawtooth'; o2.type='sawtooth';
+    o1.frequency.value = 110; o2.frequency.value = 110.5;
+    g.gain.value = 0.0001;
+    delay.delayTime.value = 0.18;
+    fb.gain.value = 0.12;
+    o1.connect(g); o2.connect(g);
+    g.connect(master); g.connect(delay);
+    delay.connect(fb); fb.connect(delay);
+    const now = ctxA.currentTime;
+    o1.start(now); o2.start(now);
+    g.gain.exponentialRampToValueAtTime(0.18, now + 1.2);
+    bg.nodes.push(o1,o2,delay,fb,g);
+  }
+
+  return {
+    ctx: ctxA,
+    resume,
+    suspend,
+    setVolume,
+    playClick,
+    playTone,
+    startBackground,
+    stopBackground,
+    master,
+  };
+}
+
+/* ---------- Voice (SpeechSynthesis) ---------- */
+function speak(text, opts = {}) {
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window)) {
+      // fallback to short tones
+      const e = audioEngine;
+      if (e) e.playTone(880,0.06,'sine',0.06);
+      setTimeout(resolve, 120);
+      return;
+    }
+    const ut = new SpeechSynthesisUtterance(text);
+    if (opts.lang) ut.lang = opts.lang;
+    if (opts.rate) ut.rate = opts.rate;
+    if (opts.pitch) ut.pitch = opts.pitch;
+    if (opts.volume) ut.volume = opts.volume;
+    ut.onend = resolve;
+    speechSynthesis.cancel(); // cancel any prior queued utterances
+    speechSynthesis.speak(ut);
+  });
+}
+
+/* ---------- Game Logic (Minimax AI) ---------- */
+function checkWinner(b) {
+  for (const line of WIN_LINES) {
+    const [a,b1,c] = line;
+    if (board[a] && board[a] === board[b1] && board[a] === board[c]) {
+      return { winner: board[a], line };
+    }
+  }
+  return { winner: null, line: null };
+}
+
+function minimax(bd, isMaximizing) {
+  const { winner } = checkWinner(bd);
+  if (winner === AI) return 10;
+  if (winner === HUMAN) return -10;
+  if (bd.every(x => x !== null)) return 0;
+  const avail = bd.map((s,i)=>s===null?i:null).filter(i=>i!==null);
+  if (isMaximizing) {
+    let best = -Infinity;
+    for (const s of avail) {
+      bd[s] = AI;
+      let sc = minimax(bd, false);
+      bd[s] = null;
+      best = Math.max(sc, best);
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (const s of avail) {
+      bd[s] = HUMAN;
+      let sc = minimax(bd, true);
+      bd[s] = null;
+      best = Math.min(sc, best);
+    }
+    return best;
+  }
+}
+
+function calculateAiMove(bd) {
+  const avail = bd.map((s,i)=>s===null?i:null).filter(i=>i!==null);
+  if (bd[4] === null) return 4;
+  if (avail.length === 8 && bd[4] === HUMAN) {
+    const corners = [0,2,6,8].filter(i=>bd[i]===null);
+    if (corners.length) return corners[0];
+  }
+  let bestScore = -Infinity; let bestMove = null;
+  for (const s of avail) {
+    bd[s] = AI;
+    let score = minimax(bd, false);
+    bd[s] = null;
+    if (score > bestScore) { bestScore = score; bestMove = s; }
+  }
+  return bestMove;
+}
+
+/* ---------- Rendering ---------- */
+const BG_COLOR = '#48a896', GRID_COLOR = '#4a6b63', X_COLOR = '#4a6b63', O_COLOR = '#f4f4f4', WIN_LINE_COLOR = '#4a6b63';
+function draw() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const size = w; // square
+  canvas.width = size * dpr;
+  canvas.height = size * dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,size,size);
+  ctx.fillStyle = BG_COLOR; ctx.fillRect(0,0,size,size);
+
+  // grid
+  const cell = size/3;
+  ctx.strokeStyle = GRID_COLOR; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cell,0); ctx.lineTo(cell,size);
+  ctx.moveTo(cell*2,0); ctx.lineTo(cell*2,size);
+  ctx.moveTo(0,cell); ctx.lineTo(size,cell);
+  ctx.moveTo(0,cell*2); ctx.lineTo(size,cell*2);
+  ctx.stroke();
+
+  // symbols
+  board.forEach((val, idx) => {
+    if (!val) return;
+    if (val === HUMAN) drawX(idx, size);
+    else drawO(idx, size);
+  });
+
+  // winning line
+  if (winningLine) drawWinLine(winningLine, size);
+}
+
+function drawX(index, size) {
+  const cell = size/3, col = index%3, row = Math.floor(index/3);
+  const x = col*cell, y = row*cell, pad = cell*0.15;
+  ctx.strokeStyle = X_COLOR; ctx.lineWidth = 8; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x+pad, y+pad); ctx.lineTo(x+cell-pad, y+cell-pad);
+  ctx.moveTo(x+cell-pad, y+pad); ctx.lineTo(x+pad, y+cell-pad);
+  ctx.stroke();
+}
+
+function drawO(index, size) {
+  const cell = size/3, col = index%3, row = Math.floor(index/3);
+  const cx = col*cell + cell/2, cy = row*cell + cell/2, r = cell*0.3;
+  ctx.strokeStyle = O_COLOR; ctx.lineWidth = 10; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.stroke();
+}
+
+function drawWinLine(line, size) {
+  // find a matching win line in WIN_LINES
+  for (const ln of WIN_LINES) {
+    if (ln.every(i => line.includes(i))) {
+      const cell = size/3;
+      const start = ln[0], end = ln[2];
+      const sx = (start%3)*cell + cell/2;
+      const sy = Math.floor(start/3)*cell + cell/2;
+      const ex = (end%3)*cell + cell/2;
+      const ey = Math.floor(end/3)*cell + cell/2;
+      ctx.strokeStyle = WIN_LINE_COLOR; ctx.lineWidth = 12; ctx.lineCap = 'round';
+      ctx.beginPath();
+      const ext = 18;
+      const dx = ex-sx, dy = ey-sy;
+      const len = Math.sqrt(dx*dx + dy*dy) || 1;
+      const ux = dx/len, uy = dy/len;
+      ctx.moveTo(sx-ux*ext, sy-uy*ext); ctx.lineTo(ex+ux*ext, ey+uy*ext);
+      ctx.stroke();
+      break;
+    }
+  }
+}
+
+/* ---------- Game Flow ---------- */
+function refreshStatus() {
+  const res = checkWinner();
+  if (res.winner) {
+    statusText.textContent = (res.winner === HUMAN ? 'YOU WIN!' : 'COMPUTER WINS');
+    winningLine = res.line;
+    draw();
+    // voice & sfx
+    if (audioEngine && !audioMuted) {
+      audioEngine.playTone(res.winner === HUMAN ? 1200 : 480, 0.14, 'sine', 0.07);
+      speak(res.winner === HUMAN ? 'You win!' : 'Computer wins', {rate:0.95, pitch: res.winner===HUMAN?1.2:0.9});
+    }
+    return;
+  }
+  if (board.every(x => x !== null)) {
+    statusText.textContent = "DRAW";
+    winningLine = null;
+    draw();
+    if (audioEngine && !audioMuted) { audioEngine.playTone(660,0.12); speak('Draw',{rate:1.0}); }
+    return;
+  }
+  statusText.textContent = xIsNext ? 'YOUR TURN' : 'COMPUTER THINKING...';
+}
+
+function makeHumanMove(index) {
+  if (!xIsNext || thinking) return;
+  if (board[index]) return;
+  // play click
+  if (audioEngine && !audioMuted) audioEngine.playClick(0.06,0.045);
+  // push undo state
+  undoStack.push(board.slice());
+  board[index] = HUMAN;
+  xIsNext = false;
+  winningLine = null;
+  draw();
+  refreshStatus();
+  // trigger AI
+  setTimeout(runAiMove, 650);
+}
+
+function runAiMove() {
+  if (checkWinner().winner || board.every(x=>x!==null)) { return; }
+  thinking = true;
+  if (!audioEngineMuted()) speakIfAllowed('Computer is thinking');
+  // compute move
+  const idx = calculateAiMove(board.slice());
+  if (idx !== null && idx !== undefined) {
+    // play tone
+    if (audioEngine && !audioMuted) audioEngine.playTone(720, 0.10, 'sine', 0.07);
+    board[idx] = AI;
+  }
+  xIsNext = true;
+  thinking = false;
+  draw();
+  refreshStatus();
+}
+
+/* ---------- Undo/Restart ---------- */
+function undo() {
+  if (undoStack.length === 0) return;
+  const prev = undoStack.pop();
+  board = prev;
+  xIsNext = true;
+  thinking = false;
+  winningLine = null;
+  draw();
+  refreshStatus();
+}
+
+function restart() {
+  board = Array(9).fill(null);
+  xIsNext = true;
+  thinking = false;
+  winningLine = null;
+  undoStack = [];
+  draw();
+  refreshStatus();
+}
+
+/* ---------- Input handlers ---------- */
+canvas.addEventListener('click', (ev) => {
+  // resume audio engine on user gesture
+  ensureAudioReady().then(()=>{});
+  // compute canvas coords
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const clickX = (ev.clientX - rect.left) * scaleX;
+  const clickY = (ev.clientY - rect.top) * scaleY;
+  const cell = canvas.clientWidth/3;
+  const col = Math.floor((ev.clientX - rect.left) / (rect.width/3));
+  const row = Math.floor((ev.clientY - rect.top) / (rect.height/3));
+  const index = row*3 + col;
+  makeHumanMove(index);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'z' || e.key === 'Z') undo();
+  if (e.key === 'r' || e.key === 'R') restart();
+  if (e.key === ' '){ // space toggle nothing specific in tic-tac-toe; ignore
+    e.preventDefault();
+  }
+});
+
+/* ---------- Audio control helpers ---------- */
+async function ensureAudioReady() {
+  if (!audioEngine) {
+    audioEngine = createAudioEngine();
+    audioReady = true;
+    audioEngine.setVolume(masterGain);
+  }
+  if (audioEngine && audioEngine.ctx && audioEngine.ctx.state === 'suspended') {
+    try { await audioEngine.ctx.resume(); } catch(e){}
+  }
+  return audioEngine;
+}
+
+function audioEngineMuted(){ return audioMuted || !audioEngine; }
+function speakIfAllowed(text) {
+  if (!audioMuted) speak(text);
+}
+
+/* Music control UI wiring */
+document.getElementById('toggleMusicBtn').addEventListener('click', async () => {
+  await ensureAudioReady();
+  const btn = document.getElementById('toggleMusicBtn');
+  const style = document.getElementById('musicStyle').value;
+  currentStyle = style;
+  cycleAll = (style === 'all');
+  if (!musicPlaying) {
+    // start background according to style
+    if (cycleAll) {
+      // cycle through each style every 9 seconds
+      let styles = ['1','2','3','4','5']; let idx = 0;
+      audioEngine.startBackground(styles[idx]);
+      cycleTimer = setInterval(()=> {
+        idx = (idx+1) % styles.length;
+        audioEngine.stopBackground();
+        audioEngine.startBackground(styles[idx]);
+      }, 9000);
+    } else {
+      audioEngine.startBackground(style);
+    }
+    musicPlaying = true;
+    btn.textContent = 'Stop Music';
+  } else {
+    audioEngine.stopBackground();
+    if (cycleTimer){ clearInterval(cycleTimer); cycleTimer = null; }
+    musicPlaying = false;
+    btn.textContent = 'Start Music';
+  }
+});
+
+document.getElementById('musicStyle').addEventListener('change', (e) => {
+  const v = e.target.value;
+  currentStyle = v;
+  if (musicPlaying && audioEngine) {
+    audioEngine.stopBackground();
+    if (cycleTimer){ clearInterval(cycleTimer); cycleTimer = null; }
+    if (v === 'all') {
+      let styles = ['1','2','3','4','5']; let idx = 0;
+      audioEngine.startBackground(styles[idx]);
+      cycleTimer = setInterval(()=> {
+        idx = (idx+1) % styles.length;
+        audioEngine.stopBackground();
+        audioEngine.startBackground(styles[idx]);
+      }, 9000);
+    } else {
+      audioEngine.startBackground(v);
+    }
+  }
+});
+
+document.getElementById('muteBtn').addEventListener('click', async () => {
+  audioMuted = !audioMuted;
+  const btn = document.getElementById('muteBtn');
+  btn.textContent = audioMuted ? 'Unmute' : 'Mute';
+  if (audioEngine) {
+    audioEngine.setVolume(audioMuted ? 0.0001 : Number(document.getElementById('volumeRange').value));
+  }
+});
+
+document.getElementById('volumeRange').addEventListener('input', (e) => {
+  masterGain = Number(e.target.value);
+  if (audioEngine && !audioMuted) audioEngine.setVolume(masterGain);
+});
+
+document.getElementById('voiceToggle').addEventListener('click', () => {
+  const btn = document.getElementById('voiceToggle');
+  if (speechSynthesis) {
+    if (speechSynthesis.paused) { speechSynthesis.resume(); btn.textContent = 'Voice: On'; }
+    // Use the toggle to enable/disable by muting speech rather than stopping
+  }
+  // We provide a simple toggle behavior - if voice button shows "Voice: On", clicking will disable actual speak calls by toggling a var
+  // For simplicity in this single file we use a boolean:
+  if (!window._voiceEnabled) window._voiceEnabled = true;
+  window._voiceEnabled = !window._voiceEnabled;
+  btn.textContent = window._voiceEnabled ? 'Voice: On' : 'Voice: Off';
+});
+document.getElementById('testVoiceBtn').addEventListener('click', async () => {
+  await ensureAudioReady();
+  if (!audioMuted) {
+    if (audioEngine) audioEngine.playTone(880,0.06,'sine',0.06);
+    await speak('Hello, this is a test voice', {rate:1.0});
+  }
+});
+
+/* Buttons */
+document.getElementById('restartBtn').addEventListener('click', () => { if (audioEngine && !audioMuted) audioEngine.playTone(900,0.08,'sine',0.06); restart(); });
+document.getElementById('undoBtn').addEventListener('click', () => { if (audioEngine && !audioMuted) audioEngine.playClick(0.04,0.04); undo(); });
+
+/* Play Again button visible on game end (not used explicitly but left for UX) */
+document.getElementById('playAgainBtn').addEventListener('click', () => { restart(); });
+
+/* ---------- Initialize ---------- */
+function init() {
+  // responsive canvas sizing
+  function resize() {
+    const wrap = document.getElementById('canvasCard');
+    const w = Math.min(wrap.clientWidth - 24, 640);
+    canvas.style.width = w + 'px';
+    canvas.style.height = w + 'px';
+    draw();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  restart();
+  // default voices enabled
+  window._voiceEnabled = true;
+}
+init();
+
+/* ---------- Helper: wrapper for speak respecting voice toggle ---------- */
+async function speak(text, opts) {
+  if (window._voiceEnabled === false) return;
+  if (typeof window.speechSynthesis !== 'undefined') {
+    const utter = new SpeechSynthesisUtterance(text);
+    if (opts && opts.rate) utter.rate = opts.rate;
+    if (opts && opts.pitch) utter.pitch = opts.pitch;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utter);
+    return new Promise((res) => { utter.onend = res; setTimeout(res, 1300); });
+  } else {
+    // fallback short tones
+    if (audioEngine && !audioMuted) audioEngine.playTone(880, 0.06);
+    return new Promise((r) => setTimeout(r, 120));
+  }
+}
+</script>
+</body>
+</html>
